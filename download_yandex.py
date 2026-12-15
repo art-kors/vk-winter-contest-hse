@@ -2,10 +2,12 @@
 
 import argparse
 import json
+import sys
 from http.client import HTTPException
 from pathlib import Path
 from shutil import copyfileobj
 from tempfile import NamedTemporaryFile, TemporaryDirectory
+from time import monotonic
 from urllib.parse import urlencode
 from urllib.request import urlopen
 from zipfile import BadZipFile, ZipFile
@@ -29,10 +31,30 @@ def download(public_url: str, output: Path, path: str | None = None) -> None:
 
     with NamedTemporaryFile(dir=output.parent, delete_on_close=False) as temp:
         with urlopen(href, timeout=60) as response:
-            copyfileobj(response, temp)
-            size = response.headers.get("Content-Length")
-            if size is not None and temp.tell() != int(size):
-                raise OSError("Скачивание прервалось: получен не весь файл")
+            length = response.headers.get("Content-Length")
+            size = int(length) if length is not None else None
+            show_progress = sys.stderr.isatty()
+            next_update = 0.0
+            try:
+                while True:
+                    chunk = response.read(256 * 1024)
+                    temp.write(chunk)
+                    received = temp.tell()
+                    if not chunk and size is not None and received != size:
+                        raise OSError("Скачивание прервалось: получен не весь файл")
+                    if show_progress and (not chunk or monotonic() >= next_update):
+                        status = f"{received:,} байт"
+                        if size is not None:
+                            percent = min(100, received * 100 // size) if size else 100
+                            bar = "#" * (percent // 5)
+                            status = f"[{bar:-<20}] {percent:3}%  {status}"
+                        print(f"\r{status}", end="", file=sys.stderr, flush=True)
+                        next_update = monotonic() + 0.1
+                    if not chunk:
+                        break
+            finally:
+                if show_progress:
+                    print(file=sys.stderr, flush=True)
         temp.close()
         output.hardlink_to(temp.name)
 
@@ -77,11 +99,19 @@ def unpack(archive: Path, folder: Path) -> None:
                     copyfileobj(source, output)
 
 
+def target_exists(target: Path, *, directory: bool = False) -> bool:
+    if target.is_symlink():
+        raise FileExistsError(f"Символическая ссылка вместо данных: {target}")
+    if not target.exists():
+        return False
+    if not (target.is_dir() if directory else target.is_file()):
+        raise FileExistsError(f"Путь занят: {target}")
+    return True
+
+
 def download_dataset(public_url: str, root: Path) -> None:
     for folder in DATASET_FOLDERS:
-        target = root / folder
-        if target.is_symlink() or (target.exists() and (not target.is_dir() or any(target.iterdir()))):
-            raise FileExistsError(f"Ожидалась пустая папка или новый путь: {target}")
+        target_exists(root / folder, directory=True)
 
     with TemporaryDirectory(dir=root) as temporary:
         stage = Path(temporary)
@@ -92,8 +122,12 @@ def download_dataset(public_url: str, root: Path) -> None:
                 if len(checked_parts(name)) != 1:
                     raise ValueError(f"Недопустимое имя файла в /{folder}: {name!r}")
                 path = f"/{folder}/{name}"
+                is_archive = folder == "C" and name.lower().endswith(".zip")
+                if not is_archive and target_exists(root / folder / name):
+                    continue
                 print(f"Скачиваю {path}", flush=True)
-                if folder == "C" and name.lower().endswith(".zip"):
+                if is_archive:
+                    # shortcut: fetch ZIP again to discover its entries until the source provides a manifest.
                     archive = stage / "archive.zip"
                     download(public_url, archive, path)
                     print(f"Распаковываю {path}", flush=True)
@@ -101,8 +135,17 @@ def download_dataset(public_url: str, root: Path) -> None:
                     archive.unlink()
                 else:
                     download(public_url, target / name, path)
-        for folder in DATASET_FOLDERS:
-            (stage / folder).replace(root / folder)
+
+        pending = []
+        for source in sorted(stage.rglob("*")):
+            target = root / source.relative_to(stage)
+            if not target_exists(target, directory=source.is_dir()):
+                pending.append((source, target))
+        for source, target in pending:
+            if source.is_dir():
+                target.mkdir()
+            else:
+                target.hardlink_to(source)
 
 
 def read_disk_url() -> str:
