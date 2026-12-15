@@ -1,0 +1,9 @@
+/.env
+
+# Contest datasets
+/A/*.csv
+/B/*.csv
+/C/*.csv
+/C/dataset/
+/C/dataset.zip
+/dataset.zip
