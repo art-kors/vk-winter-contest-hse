@@ -1,0 +1,12 @@
+{
+  "id": "thisisn0mad/grinch-vs-santa-train",
+  "title": "Grinch vs Santa Train",
+  "code_file": "main.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": "true",
+  "enable_gpu": "true",
+  "enable_internet": "true",
+  "machine_shape": "NvidiaTeslaT4",
+  "dataset_sources": ["thisisn0mad/grinch-vs-santa"]
+}
