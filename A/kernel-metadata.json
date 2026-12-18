@@ -1,0 +1,11 @@
+{
+  "id": "thisisn0mad/santa-children-list-train",
+  "title": "Santa Children List Train",
+  "code_file": "main.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": "true",
+  "enable_gpu": "false",
+  "enable_internet": "false",
+  "dataset_sources": ["thisisn0mad/santa-children-list"]
+}
