@@ -3,6 +3,7 @@ name = "isct-vk-contest"
 version = "0.1.0"
 requires-python = ">=3.13"
 dependencies = [
+    "catboost>=1.2.10",
     "ipykernel",
     "matplotlib",
     "numpy",
@@ -10,6 +11,7 @@ dependencies = [
     "pillow",
     "scikit-learn",
     "scipy",
+    "tabicl>=2.2.1",
     "torch",
     "transformers",
 ]
